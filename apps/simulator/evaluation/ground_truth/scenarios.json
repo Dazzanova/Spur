@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "scenarios": {
+    "payment_latency": {
+      "expected_root_cause": "The payment service introduced deterministic processing latency.",
+      "expected_affected_service": "simulator-payment",
+      "expected_symptoms": ["elevated checkout latency", "elevated payment request duration"]
+    },
+    "database_pool_exhaustion": {
+      "expected_root_cause": "All configured SQLAlchemy database pool connections are held concurrently.",
+      "expected_affected_service": "spur-api",
+      "expected_symptoms": ["database pool checked-out reaches capacity", "readiness returns HTTP 503"]
+    },
+    "deployment_regression": {
+      "expected_root_cause": "A deterministic payment authorization regression returns HTTP 503.",
+      "expected_affected_service": "simulator-payment",
+      "expected_symptoms": ["payment returns HTTP 503", "checkout fails with downstream error"]
+    }
+  }
+}

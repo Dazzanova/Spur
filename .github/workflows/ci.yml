@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Backend checks
+        working-directory: apps/backend
+        run: |
+          uv sync --frozen --all-groups
+          uv run ruff check src tests migrations
+          uv run mypy src
+          uv run pytest
+      - name: Simulator checks
+        working-directory: apps/simulator
+        run: |
+          uv sync --frozen --all-groups
+          uv run ruff check src tests
+          uv run mypy src
+          uv run pytest
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.25.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: apps/web
+      - run: pnpm lint && pnpm typecheck && pnpm test && pnpm build
+        working-directory: apps/web

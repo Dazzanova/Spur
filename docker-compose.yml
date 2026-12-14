@@ -1,0 +1,241 @@
+name: spur
+
+x-simulator: &simulator
+  image: spur-simulator:local
+  build:
+    context: .
+    dockerfile: infrastructure/docker/simulator.Dockerfile
+  restart: unless-stopped
+  environment: &simulator-environment
+    LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    ENVIRONMENT: ${ENVIRONMENT:-development}
+    TELEMETRY_ENABLED: ${TELEMETRY_ENABLED:-true}
+    OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+    REQUEST_TIMEOUT_SECONDS: "3"
+    FAULT_INJECTION_ENABLED: ${FAULT_INJECTION_ENABLED:-false}
+  depends_on:
+    otel-collector:
+      condition: service_started
+  command: ["uv", "run", "uvicorn", "simulator.main:app", "--host", "0.0.0.0", "--port", "8080"]
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-spur}
+      POSTGRES_USER: ${POSTGRES_USER:-spur}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-spur-local-only}
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infrastructure/docker/init-db.sql:/docker-entrypoint-initdb.d/001-enable-pgvector.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-spur} -d ${POSTGRES_DB:-spur}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    image: spur-backend:local
+    build:
+      context: .
+      dockerfile: infrastructure/docker/backend.Dockerfile
+    restart: unless-stopped
+    environment:
+      APP_NAME: Spur API
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      TELEMETRY_ENABLED: ${TELEMETRY_ENABLED:-true}
+      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://spur:spur-local-only@postgres:5432/spur}
+      REDIS_URL: redis://redis:6379/0
+      CORS_ORIGINS: '["http://localhost:5173"]'
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      SERVICE_NAME: spur-api
+      FAULT_INJECTION_ENABLED: ${FAULT_INJECTION_ENABLED:-true}
+      DATABASE_POOL_SIZE: ${DATABASE_POOL_SIZE:-5}
+      DATABASE_MAX_OVERFLOW: ${DATABASE_MAX_OVERFLOW:-0}
+      DATABASE_POOL_TIMEOUT_SECONDS: ${DATABASE_POOL_TIMEOUT_SECONDS:-1}
+    ports:
+      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:9465:9464"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      otel-collector:
+        condition: service_started
+    command: ["uv", "run", "uvicorn", "spur.main:app", "--host", "0.0.0.0", "--port", "8000"]
+
+  worker:
+    image: spur-backend:local
+    build:
+      context: .
+      dockerfile: infrastructure/docker/backend.Dockerfile
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://spur:spur-local-only@postgres:5432/spur}
+      REDIS_URL: redis://redis:6379/0
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+    depends_on:
+      redis:
+        condition: service_healthy
+    command: ["uv", "run", "celery", "-A", "spur.workers.celery_app:celery_app", "worker", "--loglevel=INFO"]
+
+
+  gateway:
+    <<: *simulator
+    environment:
+      <<: *simulator-environment
+      SERVICE_ROLE: gateway
+      SERVICE_NAME: simulator-gateway
+      OTEL_SERVICE_NAME: simulator-gateway
+      CHECKOUT_URL: http://checkout:8080
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      otel-collector:
+        condition: service_started
+      checkout:
+        condition: service_started
+
+  checkout:
+    <<: *simulator
+    depends_on:
+      otel-collector:
+        condition: service_started
+      payment:
+        condition: service_started
+      inventory:
+        condition: service_started
+    environment:
+      <<: *simulator-environment
+      SERVICE_ROLE: checkout
+      SERVICE_NAME: simulator-checkout
+      OTEL_SERVICE_NAME: simulator-checkout
+      PAYMENT_URL: http://payment:8080
+      INVENTORY_URL: http://inventory:8080
+    ports:
+      - "127.0.0.1:8081:8080"
+
+  payment:
+    <<: *simulator
+    environment:
+      <<: *simulator-environment
+      SERVICE_ROLE: payment
+      SERVICE_NAME: simulator-payment
+      OTEL_SERVICE_NAME: simulator-payment
+      FAULT_INJECTION_ENABLED: ${FAULT_INJECTION_ENABLED:-true}
+    ports:
+      - "127.0.0.1:8082:8080"
+
+  inventory:
+    <<: *simulator
+    environment:
+      <<: *simulator-environment
+      SERVICE_ROLE: inventory
+      SERVICE_NAME: simulator-inventory
+      OTEL_SERVICE_NAME: simulator-inventory
+    ports:
+      - "127.0.0.1:8083:8080"
+
+  web:
+    image: spur-web:local
+    build:
+      context: .
+      dockerfile: infrastructure/docker/web.Dockerfile
+    restart: unless-stopped
+    environment:
+      VITE_API_URL: http://localhost:8000
+      VITE_GRAFANA_URL: http://localhost:${GRAFANA_HOST_PORT:-3000}
+    ports:
+      - "127.0.0.1:5173:5173"
+    depends_on:
+      - backend
+      - gateway
+    command: ["pnpm", "dev", "--host", "0.0.0.0"]
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.120.0
+    restart: unless-stopped
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    volumes:
+      - ./infrastructure/otel/collector.yaml:/etc/otelcol-contrib/config.yaml:ro
+    ports:
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+    depends_on:
+      - tempo
+      - loki
+
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    restart: unless-stopped
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=15d"]
+    volumes:
+      - ./infrastructure/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "127.0.0.1:${PROMETHEUS_HOST_PORT:-9090}:9090"
+
+  loki:
+    image: grafana/loki:3.3.2
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/loki.yaml"]
+    volumes:
+      - ./infrastructure/loki/loki.yaml:/etc/loki/loki.yaml:ro
+      - loki_data:/loki
+    ports:
+      - "127.0.0.1:3100:3100"
+
+  tempo:
+    image: grafana/tempo:2.7.1
+    restart: unless-stopped
+    command: ["-config.file=/etc/tempo/tempo.yaml"]
+    volumes:
+      - ./infrastructure/tempo/tempo.yaml:/etc/tempo/tempo.yaml:ro
+      - tempo_data:/var/tempo
+    ports:
+      - "127.0.0.1:3200:3200"
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-spur-local-only}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./infrastructure/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infrastructure/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:${GRAFANA_HOST_PORT:-3000}:3000"
+    depends_on:
+      - prometheus
+      - loki
+      - tempo
+
+volumes:
+  postgres_data:
+  redis_data:
+  prometheus_data:
+  loki_data:
+  tempo_data:
+  grafana_data:
