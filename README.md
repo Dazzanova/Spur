@@ -1,14 +1,49 @@
-# Spur
 
-**Intelligent Production Incident Investigation System** — an engineering foundation for investigating failures across application logs, metrics, and distributed traces. Spur is designed to complement existing observability systems, not replace them.
+<h1 align="center">Spur</h1>
 
-## Problem
+<p align="center">
+  <strong>An Engineering Foundation for Intelligent Production Incident Investigation</strong>
+</p>
 
-Production incidents rarely live in one signal: a slow API may be caused by a downstream timeout, a database stall, or a failed dependency. Spur will correlate operational evidence, reconstruct timelines, and support evidence-backed investigations. This initialization lays down the runtime and telemetry environment; it does not yet implement incident analysis or AI features.
+<p align="center">
+  Investigate production failures across application logs, metrics, and distributed traces.
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white" alt="Python 3.12+" />
+  <img src="https://img.shields.io/badge/FastAPI-Framework-009688?logo=fastapi&logoColor=white" alt="FastAPI" />
+  <img src="https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL" />
+  <img src="https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white" alt="Redis" />
+  <img src="https://img.shields.io/badge/OpenTelemetry-Observability-000000?logo=opentelemetry&logoColor=white" alt="OpenTelemetry" />
+  <img src="https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white" alt="Docker Compose" />
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/github/actions/workflow/status/Dazzanova/Spur/ci.yml?label=CI" alt="CI Status" />
+  <img src="https://img.shields.io/github/last-commit/Dazzanova/Spur" alt="Last commit" />
+  <img src="https://img.shields.io/github/commit-activity/m/Dazzanova/Spur" alt="Monthly commit activity" />
+  <img src="https://img.shields.io/github/license/Dazzanova/Spur" alt="License" />
+</p>
+
+---
+
+## Overview
+
+Production incidents rarely originate from a single point of failure. A slow API might be caused by a downstream timeout, a database stall, or a failing dependency. Identifying the actual cause requires connecting evidence across multiple services and observability signals.
+
+**Spur is a production incident investigation system designed to correlate operational evidence, reconstruct incident timelines, and support evidence-backed investigations.** It complements existing observability platforms rather than replacing them.
+
+Spur establishes the runtime, telemetry infrastructure, and distributed service environment needed for this workflow. It currently provides a modular backend, a service-based e-commerce simulator, and an integrated observability stack. Incident correlation, investigation workflows, and AI-assisted analysis are part of the planned development roadmap.
 
 ## Architecture
 
-The Spur backend is a modular FastAPI monolith. The separately deployed e-commerce simulator has a gateway, checkout, payment, and inventory service, so incident behavior can be reproduced without adding services to Spur itself. OTLP sends traces and structured logs through the OpenTelemetry Collector to Tempo and Loki. Prometheus scrapes application metrics. PostgreSQL (pgvector-enabled) stores application data; Redis backs Celery.
+Spur uses a **modular FastAPI monolith** for its core backend. A separately deployed e-commerce simulator provides a distributed environment in which service failures and operational behavior can be reproduced.
+
+The observability pipeline collects traces and structured logs through the OpenTelemetry Collector, forwarding them to Tempo and Loki. Prometheus independently scrapes application metrics, while Grafana provides a unified view of the observability stack.
+
+PostgreSQL with pgvector stores application data, and Redis provides the backing store for Celery background workers.
+
+### System Architecture
 
 ```mermaid
 flowchart LR
@@ -37,45 +72,120 @@ flowchart LR
   Grafana --> Tempo
 ```
 
-## Stack
+### Architecture Decisions
 
-- Python 3.12+, FastAPI, Pydantic Settings, SQLAlchemy 2, Alembic, Celery, `uv`
-- PostgreSQL 16 with pgvector, Redis 7
-- React 19, TypeScript, Vite, `pnpm`
-- OpenTelemetry Python SDK and Collector, Prometheus, Loki 3, Tempo 2, Grafana
-- Docker Compose, pytest, Ruff, mypy, ESLint, Vitest
+| Component | Responsibility |
+|---|---|
+| FastAPI modular monolith | Core application backend and API |
+| E-commerce simulator | Reproducible distributed service environment |
+| PostgreSQL + pgvector | Application data storage |
+| Redis | Celery task broker and supporting infrastructure |
+| Celery | Background task execution |
+| OpenTelemetry Collector | Collection and forwarding of telemetry |
+| Prometheus | Application metrics collection |
+| Loki | Structured log storage |
+| Tempo | Distributed trace storage |
+| Grafana | Unified observability dashboards |
+| React + TypeScript | Web-based service health overview |
 
-Python dependencies are locked in `apps/backend/uv.lock` and `apps/simulator/uv.lock`; browser dependencies are locked in `apps/web/pnpm-lock.yaml`.
+The simulator runs as four independent processes: gateway, checkout, payment, and inventory. These are separate from Spur's own backend services.
 
-## Repository
+## Current Implementation
+
+The current foundation includes:
+
+- **Modular backend:** FastAPI application with database integration, migrations, configuration management, and tests.
+- **Distributed simulator:** Gateway, checkout, payment, and inventory processes for reproducing service interactions.
+- **Controlled fault scenarios:** Bounded payment-latency, database-pool exhaustion, and payment regression scenarios with cleanup and evaluation records.
+- **Telemetry pipeline:** OpenTelemetry instrumentation and Collector configuration for traces and structured logs.
+- **Metrics collection:** Prometheus scraping application and simulator metrics.
+- **Observability dashboards:** Grafana with provisioned Prometheus, Loki, and Tempo datasources.
+- **Background processing:** Celery workers backed by Redis.
+- **Web interface:** React dashboard for backend and simulator liveness.
+- **Local development environment:** Docker Compose-based infrastructure with health checks and development commands.
+
+> **Development status:** Spur is an experimental engineering foundation. Its telemetry infrastructure and simulator establish the environment for incident investigation, but cross-signal correlation, incident analysis, and AI-assisted investigation are not yet implemented.
+
+## Technology Stack
+
+| Layer | Technologies |
+|---|---|
+| Backend | Python 3.12+, FastAPI, Pydantic Settings |
+| Database | PostgreSQL 16, pgvector |
+| ORM & Migrations | SQLAlchemy 2, Alembic |
+| Background Processing | Celery, Redis 7 |
+| Frontend | React 19, TypeScript, Vite |
+| Package Management | uv, pnpm |
+| Observability | OpenTelemetry Python SDK, OpenTelemetry Collector |
+| Metrics | Prometheus |
+| Logging | Loki 3 |
+| Distributed Tracing | Tempo 2 |
+| Dashboards | Grafana |
+| Infrastructure | Docker Compose |
+| Testing & Quality | pytest, Ruff, mypy, ESLint, Vitest |
+
+Python dependencies are locked in `apps/backend/uv.lock` and `apps/simulator/uv.lock`. Browser dependencies are locked in `apps/web/pnpm-lock.yaml`.
+
+## Repository Structure
 
 ```text
-apps/backend/       FastAPI modular monolith, migrations, tests
-apps/simulator/     One service-role application run as four independent processes
-apps/web/           React/TypeScript status overview
-infrastructure/     Compose Dockerfiles and observability configuration
-scripts/            Local helper scripts
-docs/               Architecture, development, observability, simulator, ADRs
+spur/
+├── apps/
+│   ├── backend/        # FastAPI modular monolith, migrations, tests
+│   ├── simulator/      # Service-role application, four independent processes
+│   └── web/            # React/TypeScript status overview
+│
+├── infrastructure/     # Compose, Dockerfiles, observability configuration
+├── scripts/            # Local helper scripts
+├── docs/               # Architecture, development, observability,
+│                       # simulator documentation and ADRs
+│
+└── ...
 ```
 
-See [architecture](docs/architecture.md), [development](docs/development.md), [observability](docs/observability.md), and [simulator](docs/simulator.md) for implementation details.
+For deeper implementation details:
 
-## Prerequisites
+- [Architecture](docs/architecture.md)
+- [Development workflow](docs/development.md)
+- [Observability](docs/observability.md)
+- [Simulator](docs/simulator.md)
+
+## Getting Started
+
+### Prerequisites
 
 - Docker Engine with the Compose plugin
-- Python 3.12 or later and [uv](https://docs.astral.sh/uv/)
-- Node.js 22+ and pnpm 9+ (pnpm 12 works with Node 22)
-- `make` is recommended for common commands
+- Python 3.12 or later
+- [uv](https://docs.astral.sh/uv/)
+- Node.js 22+
+- pnpm 9+ (pnpm 12 also works with Node 22)
+- `make` (recommended for common development commands)
 
-## Setup and start
+### Installation
+
+Clone the repository and enter its directory.
 
 ```bash
-cp .env.example .env       # optional for local defaults; change passwords for shared environments
-make install               # install locked Python and frontend dependencies
-make dev                   # build and start the complete Compose stack
+git clone https://github.com/Dazzanova/Spur.git
+cd spur
 ```
 
-Wait for containers to become healthy, then try the simulator flow:
+Configure the local environment and start the stack:
+
+```bash
+cp .env.example .env
+make install
+make dev
+```
+
+- `make install` installs locked Python and frontend dependencies.
+- `make dev` builds and starts the complete Docker Compose stack.
+
+Wait for containers to become healthy before testing the simulator.
+
+### Verify the Simulator
+
+Send a checkout request through the API gateway:
 
 ```bash
 curl -sS -X POST http://localhost:8080/checkout \
@@ -83,46 +193,138 @@ curl -sS -X POST http://localhost:8080/checkout \
   -d '{"order_id":"demo-42","sku":"widget","quantity":1,"amount":42.5}'
 ```
 
-Expected response has `status: confirmed`, an approved payment, and a reserved inventory item. To run only the data/observability infrastructure and its scrape targets use `make infra-up`. Stop services with `make infra-down` (named volumes remain); `docker compose down -v` removes local data.
+The expected response contains:
 
-The Compose bind mounts are restricted to `127.0.0.1`. If local port `5432` is occupied, set `POSTGRES_HOST_PORT` in `.env` to an available port. See `.env.example` for local-only development values; do not use those values outside a private local machine.
+- `status: confirmed`
+- An approved payment
+- A reserved inventory item
 
-## Local URLs
+This verifies the basic simulator checkout flow.
+
+### Run Controlled Fault Scenarios
+
+The local Compose setup provides bounded, reversible fault scenarios for payment latency, database-pool exhaustion, and payment regression. Run them with:
+
+```bash
+make scenario-latency
+make scenario-pool
+make scenario-regression
+```
+
+Evaluation labels are kept separate from application telemetry. See [Simulator documentation](docs/simulator.md) for control details.
+
+### Running Infrastructure Only
+
+To start only the database, Redis, and observability services:
+
+```bash
+make infra-up
+```
+
+Stop services with:
+
+```bash
+make infra-down
+```
+
+Named volumes are retained. To remove local Docker data as well:
+
+```bash
+docker compose down -v
+```
+
+### Local Environment Notes
+
+- Compose bind mounts are restricted to `127.0.0.1`.
+- If local port `5432` is occupied, set `POSTGRES_HOST_PORT` in `.env` to an available port.
+- `.env.example` contains local-only development values. Change passwords before using the environment anywhere beyond a private local machine.
+
+## Local Services
+
+Once the stack is running, the following services are available:
 
 | Service | URL |
 |---|---|
 | Spur web UI | http://localhost:5173 |
-| Backend API / OpenAPI | http://localhost:8000 / http://localhost:8000/docs |
-| Gateway / Checkout / Payment / Inventory | http://localhost:8080 / `:8081` / `:8082` / `:8083` |
-| Grafana | http://localhost:3000 (default local admin credentials from `.env.example`) |
+| Backend API | http://localhost:8000 |
+| OpenAPI documentation | http://localhost:8000/docs |
+| API Gateway | http://localhost:8080 |
+| Checkout | http://localhost:8081 |
+| Payment | http://localhost:8082 |
+| Inventory | http://localhost:8083 |
+| Grafana | http://localhost:3000 |
 | Prometheus | http://localhost:9090 |
 | Loki API | http://localhost:3100 |
 | Tempo API | http://localhost:3200 |
-| PostgreSQL / Redis | `localhost:5432` / `localhost:6379` |
-| OTLP receiver (gRPC / HTTP) | `localhost:4317` / `localhost:4318` |
+| PostgreSQL | localhost:5432 |
+| Redis | localhost:6379 |
+| OTLP gRPC receiver | localhost:4317 |
+| OTLP HTTP receiver | localhost:4318 |
 
-The overview dashboard and Prometheus, Loki, and Tempo datasources are provisioned in Grafana. The web page reports backend and simulator liveness; infrastructure backend readiness is available at `/health/ready`.
+Grafana is provisioned with the overview dashboard and Prometheus, Loki, and Tempo datasources.
+
+The web interface reports backend and simulator liveness. Infrastructure backend readiness is available through `/health/ready`.
+
+Grafana's default local admin credentials are provided in `.env.example`.
 
 ## Development
 
+Spur provides Make targets for common development and verification workflows.
+
 ```bash
-make test       # backend, simulator, and frontend tests
-make lint       # Ruff and ESLint
-make typecheck  # mypy and TypeScript
-make format     # Ruff format
-make worker-check  # enqueue and await the Celery ping task (stack must be running)
-make migrate       # apply Alembic migrations (stack must be running)
-make smoke         # backend readiness + end-to-end simulator check
+make test           # Backend, simulator, and frontend tests
+make lint           # Ruff and ESLint
+make typecheck      # mypy and TypeScript
+make format         # Ruff format
+
+make worker-check   # Enqueue and await Celery ping task
+make migrate        # Apply Alembic migrations
+make smoke          # Backend readiness and end-to-end simulator check
 ```
 
-For host-based backend and simulator development, run `uv sync --all-groups` from each app directory and use `uv run uvicorn ...`; the default host URLs target local database/Redis and a local OTLP Collector. Frontend can run with `cd apps/web && pnpm dev`. See [development workflow](docs/development.md) for details.
+The worker check and migration commands require the stack to be running.
+
+### Host-Based Development
+
+For backend and simulator development outside Docker, install dependencies from each application's directory:
+
+```bash
+uv sync --all-groups
+```
+
+Use `uv run uvicorn ...` to start the relevant application. Default host URLs target local database, Redis, and OTLP Collector services.
+
+To run the frontend independently:
+
+```bash
+cd apps/web
+pnpm dev
+```
+
+Refer to the [development workflow](docs/development.md) for additional configuration and execution details.
 
 ## Roadmap
 
-1. Establish stable telemetry ingestion and simulator-driven incident scenarios.
-2. Add service/resource and cross-signal correlation models and timeline APIs.
-3. Build incident persistence, historical evidence and investigation lifecycle.
-4. Add runbook and incident retrieval only when data model and workflows are defined.
-5. Introduce a tool-calling investigator and evidence-linked reports, then replay/evaluation.
+Spur is being developed incrementally, with the following planned milestones:
 
-AI agents, RAG, embeddings, remediation, authentication, and tenant isolation are intentionally out of scope for this initialization.
+1. **Telemetry foundation (implemented):** Stable telemetry ingestion and simulator-driven incident scenarios.
+2. **Cross-signal correlation:** Introduce service/resource correlation models and APIs connecting logs, metrics, and distributed traces.
+3. **Incident management:** Implement incident persistence, historical evidence, and investigation lifecycle management.
+4. **Context retrieval:** Introduce runbook and incident retrieval once the underlying data model and investigation workflows are defined.
+5. **AI-assisted investigation:** Build a tool-calling investigator with evidence-linked reports, followed by replay-based evaluation.
+
+### Scope Boundaries
+
+The current initialization intentionally excludes:
+
+- AI agents and tool-calling investigation.
+- Retrieval-augmented generation (RAG).
+- Embeddings-based incident retrieval.
+- Automated remediation.
+- Authentication and tenant isolation.
+
+These capabilities may be introduced as the architecture and core investigation workflows mature.
+
+## License
+
+See the repository's license file for licensing information.
