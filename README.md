@@ -1,4 +1,3 @@
-
 <h1 align="center">Spur</h1>
 
 <p align="center">
@@ -33,7 +32,7 @@ Production incidents rarely originate from a single point of failure. A slow API
 
 **Spur is a production incident investigation system designed to correlate operational evidence, reconstruct incident timelines, and support evidence-backed investigations.** It complements existing observability platforms rather than replacing them.
 
-Spur establishes the runtime, telemetry infrastructure, and distributed service environment needed for this workflow. It currently provides a modular backend, a service-based e-commerce simulator, and an integrated observability stack. Incident correlation, investigation workflows, and AI-assisted analysis are part of the planned development roadmap.
+Spur provides a modular backend, a distributed e-commerce simulator, and an integrated observability stack. Its deterministic correlation engine collects logs, metrics, traces, and deployment events to identify related evidence and reconstruct incident timelines. AI-assisted investigation is a future extension.
 
 ## Architecture
 
@@ -50,7 +49,11 @@ flowchart LR
   Browser[React UI] --> API[FastAPI modular monolith]
   API --> PG[(PostgreSQL + pgvector)]
   API --> Redis[(Redis)]
-  Worker[Celery worker] --> Redis
+  Worker[Celery correlation worker] --> Redis
+  Worker --> PG
+  Worker --> Prometheus[Prometheus HTTP API]
+  Worker --> Loki[Loki HTTP API]
+  Worker --> Tempo[Tempo HTTP API]
   Client[Simulator client] --> Gateway[API Gateway]
   Gateway --> Checkout[Checkout]
   Checkout --> Payment[Payment]
@@ -86,7 +89,7 @@ flowchart LR
 | Loki | Structured log storage |
 | Tempo | Distributed trace storage |
 | Grafana | Unified observability dashboards |
-| React + TypeScript | Web-based service health overview |
+| React + TypeScript | Service health and incident correlation UI |
 
 The simulator runs as four independent processes: gateway, checkout, payment, and inventory. These are separate from Spur's own backend services.
 
@@ -96,15 +99,15 @@ The current foundation includes:
 
 - **Modular backend:** FastAPI application with database integration, migrations, configuration management, and tests.
 - **Distributed simulator:** Gateway, checkout, payment, and inventory processes for reproducing service interactions.
-- **Controlled fault scenarios:** Bounded payment-latency, database-pool exhaustion, and payment regression scenarios with cleanup and evaluation records.
-- **Telemetry pipeline:** OpenTelemetry instrumentation and Collector configuration for traces and structured logs.
-- **Metrics collection:** Prometheus scraping application and simulator metrics.
-- **Observability dashboards:** Grafana with provisioned Prometheus, Loki, and Tempo datasources.
-- **Background processing:** Celery workers backed by Redis.
-- **Web interface:** React dashboard for backend and simulator liveness.
-- **Local development environment:** Docker Compose-based infrastructure with health checks and development commands.
+- **Controlled fault scenarios:** Reproducible payment-latency, Spur API database-pool exhaustion, and payment deployment-regression scenarios.
+- **Telemetry connectors:** Bounded Prometheus, Loki, and Tempo queries plus deployment-event collection, normalized into a shared evidence model.
+- **Correlation engine:** Metric anomaly detection, trace-derived dependencies, temporal and deployment associations, explainable relationship scores, and incident timelines.
+- **Evidence persistence:** Incident metadata, evidence references, anomalies, relationships, and correlation-run status stored in PostgreSQL; raw telemetry remains in its source backends.
+- **Background processing:** Correlation runs execute through Celery workers backed by Redis.
+- **Web interface:** React UI for service health, incident creation, correlation runs, timelines, anomalies, dependencies, and evidence relationships.
+- **Local development environment:** Docker Compose infrastructure with health checks, provisioned Grafana datasources, and development commands.
 
-> **Development status:** Spur is an experimental engineering foundation. Its telemetry infrastructure and simulator establish the environment for incident investigation, but cross-signal correlation, incident analysis, and AI-assisted investigation are not yet implemented.
+> **Development status:** Spur provides deterministic evidence correlation, not root-cause proof. AI-assisted investigation, RAG, authentication, and automated remediation are not implemented.
 
 ## Technology Stack
 
@@ -230,7 +233,7 @@ make infra-down
 Named volumes are retained. To remove local Docker data as well:
 
 ```bash
-docker compose down -v
+docker-compose down -v
 ```
 
 ### Local Environment Notes
@@ -263,7 +266,7 @@ Once the stack is running, the following services are available:
 
 Grafana is provisioned with the overview dashboard and Prometheus, Loki, and Tempo datasources.
 
-The web interface reports backend and simulator liveness. Infrastructure backend readiness is available through `/health/ready`.
+The web interface reports backend and simulator health and provides incident creation, correlation, timelines, anomalies, dependencies, and evidence relationships. Backend readiness is available through `/health/ready`.
 
 Grafana's default local admin credentials are provided in `.env.example`.
 
@@ -303,27 +306,18 @@ pnpm dev
 
 Refer to the [development workflow](docs/development.md) for additional configuration and execution details.
 
-## Roadmap
+### Next Steps
 
-Spur is being developed incrementally, with the following planned milestones:
+The current foundation is intended to support further work on:
 
-1. **Telemetry foundation (implemented):** Stable telemetry ingestion and simulator-driven incident scenarios.
-2. **Cross-signal correlation:** Introduce service/resource correlation models and APIs connecting logs, metrics, and distributed traces.
-3. **Incident management:** Implement incident persistence, historical evidence, and investigation lifecycle management.
-4. **Context retrieval:** Introduce runbook and incident retrieval once the underlying data model and investigation workflows are defined.
-5. **AI-assisted investigation:** Build a tool-calling investigator with evidence-linked reports, followed by replay-based evaluation.
+- AI-assisted, tool-calling investigations with source-linked evidence.
+- Runbook and historical incident retrieval.
+- Investigation replay and evaluation against isolated scenario ground truth.
+- Authentication and tenant boundaries before use beyond a local development environment.
 
 ### Scope Boundaries
 
-The current initialization intentionally excludes:
-
-- AI agents and tool-calling investigation.
-- Retrieval-augmented generation (RAG).
-- Embeddings-based incident retrieval.
-- Automated remediation.
-- Authentication and tenant isolation.
-
-These capabilities may be introduced as the architecture and core investigation workflows mature.
+Spur does not currently perform root-cause diagnosis or automated remediation. It does not include an LLM, RAG pipeline, embeddings-based retrieval, authentication, or tenant isolation. Correlation scores describe evidence relevance, not the probability that one event caused another.
 
 ## License
 

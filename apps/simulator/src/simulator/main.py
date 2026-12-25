@@ -10,13 +10,17 @@ from prometheus_client import Counter, Histogram
 from pydantic import BaseModel, Field
 
 from simulator.common.config import Settings
+from simulator.common.database import CheckoutDatabase
 from simulator.common.faults.controller import create_fault_router
+from simulator.common.faults.database_pool import DatabasePoolFault
 from simulator.common.faults.policies import apply_payment_policy
 from simulator.common.faults.registry import registry
 from simulator.common.observability import configure_observability
 
 settings = Settings()
 logger = logging.getLogger(__name__)
+checkout_database = CheckoutDatabase(settings)
+database_pool_fault = DatabasePoolFault(checkout_database)
 payment_requests = Counter(
     "spur_payment_requests_total", "Payment requests by HTTP status", ["status_code"]
 )
@@ -83,6 +87,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         settings.telemetry_enabled,
         settings.metrics_port,
     )
+    if settings.service_role == "checkout":
+        await checkout_database.start()
     logger.info("Simulator service started", extra={"role": settings.service_role})
     expiry_task = asyncio.create_task(registry.expire_loop())
     try:
@@ -90,16 +96,19 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     finally:
         expiry_task.cancel()
         await asyncio.gather(expiry_task, return_exceptions=True)
+        await database_pool_fault.deactivate()
         await registry.deactivate()
+        if settings.service_role == "checkout":
+            await checkout_database.close()
 
 
 app = FastAPI(title=settings.service_name, lifespan=lifespan)
 if (
     settings.fault_injection_enabled
     and settings.environment.lower() in {"development", "test"}
-    and settings.service_role == "payment"
+    and settings.service_role in {"payment", "checkout"}
 ):
-    app.include_router(create_fault_router(settings))
+    app.include_router(create_fault_router(settings, database_pool_fault))
 
 
 @app.get("/health/live")
@@ -109,6 +118,8 @@ async def health() -> dict[str, str]:
 
 @app.get("/health/ready")
 async def readiness() -> dict[str, str]:
+    if settings.service_role == "checkout" and not await checkout_database.ready():
+        raise HTTPException(status_code=503, detail="Checkout database is unavailable")
     return {"status": "ready", "service": settings.service_name}
 
 
@@ -117,6 +128,13 @@ async def checkout(request: CheckoutRequest) -> dict[str, Any]:
     if settings.service_role == "gateway":
         return await call_service(settings.checkout_url, "/checkout", request.model_dump())
     if settings.service_role == "checkout":
+        try:
+            await checkout_database.record_checkout(
+                request.order_id, request.sku, request.quantity, request.amount
+            )
+        except Exception as exc:
+            logger.exception("Checkout database operation failed")
+            raise HTTPException(status_code=503, detail="Checkout database is unavailable") from exc
         payment, inventory = await asyncio.gather(
             call_service(
                 settings.payment_url,

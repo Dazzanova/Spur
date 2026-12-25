@@ -72,7 +72,11 @@ def configure_observability(
         return
 
     resource = Resource.create(
-        {"service.name": service_name, "service.namespace": "spur-simulator"}
+        {
+            "service.name": service_name,
+            "service.namespace": "spur-simulator",
+            "deployment.environment": os.environ.get("ENVIRONMENT", "development"),
+        }
     )
     tracer_provider = TracerProvider(resource=resource)
     tracer_provider.add_span_processor(

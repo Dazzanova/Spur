@@ -1,6 +1,7 @@
 SHELL := /bin/sh
+COMPOSE ?= $(shell if docker compose version >/dev/null 2>&1; then printf 'docker compose'; else printf 'docker-compose'; fi)
 
-.PHONY: install dev infra-up infra-down test lint typecheck format worker-check migrate smoke scenario scenario-latency scenario-pool scenario-regression
+.PHONY: install dev infra-up infra-down test lint typecheck format worker-check migrate smoke scenario scenario-latency scenario-pool scenario-checkout-pool scenario-regression eval-correlation benchmark-scenarios
 
 install:
 	cd apps/backend && uv sync --all-groups
@@ -8,13 +9,13 @@ install:
 	cd apps/web && pnpm install --frozen-lockfile
 
 dev:
-	docker compose up --build
+	$(COMPOSE) up --build
 
 infra-up:
-	docker compose up -d postgres redis otel-collector prometheus loki tempo grafana
+	$(COMPOSE) up -d postgres redis otel-collector prometheus loki tempo grafana
 
 infra-down:
-	docker compose down
+	$(COMPOSE) down
 
 test:
 	cd apps/backend && uv run pytest
@@ -36,10 +37,10 @@ format:
 	cd apps/simulator && uv run ruff format src tests
 
 worker-check:
-	docker compose exec -T backend uv run python -c 'from spur.workers.celery_app import ping; result = ping.delay(); print(result.get(timeout=15))'
+	$(COMPOSE) exec -T backend uv run python -c 'from spur.workers.celery_app import ping; result = ping.delay(); print(result.get(timeout=15))'
 
 migrate:
-	docker compose exec -T backend uv run alembic upgrade head
+	$(COMPOSE) exec -T backend uv run alembic upgrade head
 
 smoke:
 	./scripts/smoke-check.sh
@@ -56,3 +57,16 @@ scenario-pool:
 
 scenario-regression:
 	$(MAKE) scenario SCENARIO=deployment_regression
+
+scenario-checkout-pool:
+	$(MAKE) scenario SCENARIO=checkout_database_pool_exhaustion
+
+EVAL_SCENARIO ?= payment_latency
+INCIDENT_ID ?=
+RUN_ID ?=
+EVAL_K ?= 10
+eval-correlation:
+	cd apps/simulator && uv run python ../../scripts/evaluate_correlation.py $(EVAL_SCENARIO) $(INCIDENT_ID) $(RUN_ID) --k $(EVAL_K)
+
+benchmark-scenarios:
+	cd apps/simulator && uv run python ../../scripts/benchmark_scenarios.py

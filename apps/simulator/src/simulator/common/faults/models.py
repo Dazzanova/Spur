@@ -3,7 +3,9 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
-FaultKind = Literal["payment_latency", "deployment_regression"]
+FaultKind = Literal[
+    "payment_latency", "deployment_regression", "checkout_db_pool_exhaustion"
+]
 
 
 class FaultActivation(BaseModel):
@@ -13,7 +15,7 @@ class FaultActivation(BaseModel):
 
     @model_validator(mode="after")
     def latency_only_for_latency_fault(self) -> "FaultActivation":
-        if self.kind == "deployment_regression" and self.latency_ms != 1_500:
+        if self.kind != "payment_latency" and self.latency_ms != 1_500:
             raise ValueError("latency_ms is only configurable for payment_latency")
         return self
 

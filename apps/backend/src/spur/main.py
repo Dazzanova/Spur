@@ -6,9 +6,12 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
 
+from spur.api.routes.correlations import router as correlation_router
+from spur.api.routes.deployments import router as deployment_router
 from spur.api.routes.faults import manager as pool_pressure_manager
 from spur.api.routes.faults import router as fault_router
 from spur.api.routes.health import router as health_router
+from spur.api.routes.incidents import router as incident_router
 from spur.core.config import get_settings
 from spur.core.exceptions import register_exception_handlers
 from spur.core.logging import configure_logging
@@ -38,7 +41,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(health_router)
+app.include_router(incident_router)
+app.include_router(correlation_router)
 if settings.fault_injection_enabled and settings.environment.lower() in {"development", "test"}:
+    app.include_router(deployment_router)
     app.include_router(fault_router)
 register_exception_handlers(app)
 FastAPIInstrumentor.instrument_app(app)

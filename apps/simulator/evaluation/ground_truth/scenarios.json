@@ -4,17 +4,105 @@
     "payment_latency": {
       "expected_root_cause": "The payment service introduced deterministic processing latency.",
       "expected_affected_service": "simulator-payment",
-      "expected_symptoms": ["elevated checkout latency", "elevated payment request duration"]
+      "expected_symptoms": ["elevated checkout latency", "elevated payment request duration"],
+      "relevance_labels": [
+        {
+          "name": "checkout-to-payment trace dependency",
+          "rule": "direct_parent_child",
+          "relationship_type": "service_dependency",
+          "source_service": "simulator-checkout",
+          "target_service": "simulator-payment"
+        },
+        {
+          "name": "payment latency anomaly linked to slow payment span",
+          "rule": "anomaly_to_symptom",
+          "relationship_type": "temporal_relation",
+          "anomaly_service": "simulator-payment",
+          "anomaly_metric": "latency_p95",
+          "symptom_service": "simulator-payment",
+          "symptom_event_type": "trace_span",
+          "minimum_duration_ms": 500,
+          "window_seconds": 120
+        }
+      ]
     },
     "database_pool_exhaustion": {
       "expected_root_cause": "All configured SQLAlchemy database pool connections are held concurrently.",
       "expected_affected_service": "spur-api",
-      "expected_symptoms": ["database pool checked-out reaches capacity", "readiness returns HTTP 503"]
+      "expected_symptoms": ["database pool checked-out reaches capacity", "readiness returns HTTP 503"],
+      "relevance_labels": [
+        {
+          "name": "Spur API pool anomaly linked to failed readiness span",
+          "rule": "anomaly_to_symptom",
+          "relationship_type": "temporal_relation",
+          "anomaly_service": "spur-api",
+          "anomaly_metric": "database_pool_utilization",
+          "symptom_service": "spur-api",
+          "symptom_event_type": "trace_span",
+          "minimum_status_code": 500,
+          "window_seconds": 120
+        }
+      ]
+    },
+    "checkout_database_pool_exhaustion": {
+      "expected_root_cause": "The Checkout Service connection pool is held at capacity by reserved PostgreSQL connections.",
+      "expected_affected_service": "simulator-checkout",
+      "expected_symptoms": ["Checkout Service pool utilization reaches capacity", "checkout persistence times out", "checkout recovers after pool release"],
+      "relevance_labels": [
+        {
+          "name": "Failed checkout span connected to gateway by a direct trace edge",
+          "rule": "direct_parent_child",
+          "relationship_type": "service_dependency",
+          "source_service": "simulator-gateway",
+          "target_service": "simulator-checkout",
+          "minimum_status_code": 500
+        },
+        {
+          "name": "Checkout application pool anomaly linked to checkout database failure",
+          "rule": "anomaly_to_symptom",
+          "relationship_type": "temporal_relation",
+          "anomaly_service": "simulator-checkout",
+          "anomaly_metric": "simulator_database_pool_utilization",
+          "symptom_service": "simulator-checkout",
+          "symptom_event_type": "trace_span",
+          "minimum_status_code": 500,
+          "window_seconds": 120
+        }
+      ]
     },
     "deployment_regression": {
       "expected_root_cause": "A deterministic payment authorization regression returns HTTP 503.",
       "expected_affected_service": "simulator-payment",
-      "expected_symptoms": ["payment returns HTTP 503", "checkout fails with downstream error"]
+      "expected_symptoms": ["payment returns HTTP 503", "checkout fails with downstream error"],
+      "relevance_labels": [
+        {
+          "name": "checkout-to-payment trace dependency",
+          "rule": "direct_parent_child",
+          "relationship_type": "service_dependency",
+          "source_service": "simulator-checkout",
+          "target_service": "simulator-payment"
+        },
+        {
+          "name": "deployment linked to payment failure evidence",
+          "rule": "deployment_to_failure",
+          "relationship_type": "deployment_association",
+          "deployment_service": "simulator-payment",
+          "target_service": "simulator-payment",
+          "target_event_type": "trace_span",
+          "minimum_status_code": 500,
+          "window_seconds": 1800
+        },
+        {
+          "name": "deployment linked to payment error-rate anomaly",
+          "rule": "deployment_to_metric",
+          "relationship_type": "deployment_association",
+          "deployment_service": "simulator-payment",
+          "target_service": "simulator-payment",
+          "target_event_type": "metric_anomaly",
+          "target_metric": "error_rate",
+          "window_seconds": 1800
+        }
+      ]
     }
   }
 }

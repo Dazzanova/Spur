@@ -10,6 +10,10 @@ scrape_configs:
     metrics_path: /metrics
     static_configs:
       - targets: [backend:9464]
+  - job_name: spur-correlation-worker
+    metrics_path: /metrics
+    static_configs:
+      - targets: [otel-collector:9464]
   - job_name: simulator-gateway
     metrics_path: /metrics
     static_configs:

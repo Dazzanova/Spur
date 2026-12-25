@@ -46,6 +46,12 @@ class FakeClient:
         return FakeResponse()
 
 
+class SuccessfulClient(FakeClient):
+    def request(self, *_: Any, **__: Any) -> FakeResponse:
+        self.sample_count += 1
+        return FakeResponse()
+
+
 def test_runner_always_deactivates_and_samples_recovery(monkeypatch: Any) -> None:
     monkeypatch.setattr(runner.httpx, "Client", FakeClient)
     result = runner.run(
@@ -60,3 +66,22 @@ def test_runner_always_deactivates_and_samples_recovery(monkeypatch: Any) -> Non
     assert FakeClient.instances[-1].deleted is True
     assert len(result["recovery"]) == 1
     assert result["recovery"][0]["status_code"] == 200
+
+
+def test_runner_spaces_fault_samples_for_scrape_visibility(monkeypatch: Any) -> None:
+    sleeps: list[float] = []
+    monkeypatch.setattr(runner.httpx, "Client", SuccessfulClient)
+    monkeypatch.setattr(runner.time, "sleep", sleeps.append)
+
+    result = runner.run(
+        "deployment_regression",
+        "http://gateway",
+        "http://payment",
+        "http://backend",
+        3,
+        2.0,
+    )
+
+    assert len(result["during_fault"]) == 3
+    assert sleeps == [2.0, 2.0]
+    assert result["fault_duration_seconds"] == 30
