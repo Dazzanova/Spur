@@ -32,7 +32,7 @@ Production incidents rarely originate from a single point of failure. A slow API
 
 **Spur is a production incident investigation system designed to correlate operational evidence, reconstruct incident timelines, and support evidence-backed investigations.** It complements existing observability platforms rather than replacing them.
 
-Spur provides a modular backend, a distributed e-commerce simulator, and an integrated observability stack. Its deterministic correlation engine collects logs, metrics, traces, and deployment events to identify related evidence and reconstruct incident timelines. AI-assisted investigation is a future extension.
+Spur provides a modular backend, a distributed e-commerce simulator, and an integrated observability stack. Its deterministic correlation engine collects logs, metrics, traces, and deployment events to identify related evidence and reconstruct incident timelines. An optional, user-triggered OpenAI integration produces read-only investigation summaries linked to the correlated evidence.
 
 ## Architecture
 
@@ -49,6 +49,7 @@ flowchart LR
   Browser[React UI] --> API[FastAPI modular monolith]
   API --> PG[(PostgreSQL + pgvector)]
   API --> Redis[(Redis)]
+  API -->|user-requested summary| OpenAI[OpenAI API]
   Worker[Celery correlation worker] --> Redis
   Worker --> PG
   Worker --> Prometheus[Prometheus HTTP API]
@@ -104,10 +105,11 @@ The current foundation includes:
 - **Correlation engine:** Metric anomaly detection, trace-derived dependencies, temporal and deployment associations, explainable relationship scores, and incident timelines.
 - **Evidence persistence:** Incident metadata, evidence references, anomalies, relationships, and correlation-run status stored in PostgreSQL; raw telemetry remains in its source backends.
 - **Background processing:** Correlation runs execute through Celery workers backed by Redis.
-- **Web interface:** React UI for service health, incident creation, correlation runs, timelines, anomalies, dependencies, and evidence relationships.
+- **Web interface:** React UI for service health, incident creation, correlation runs, timelines, anomalies, dependencies, evidence relationships, and cited AI summaries.
+- **AI-assisted investigation:** Opt-in OpenAI summaries for completed runs, with every generated summary and finding validated against evidence IDs and linked citations.
 - **Local development environment:** Docker Compose infrastructure with health checks, provisioned Grafana datasources, and development commands.
 
-> **Development status:** Spur provides deterministic evidence correlation, not root-cause proof. AI-assisted investigation, RAG, authentication, and automated remediation are not implemented.
+> **Development status:** Spur provides deterministic evidence correlation and optional cited AI summaries, not root-cause proof. RAG, authentication, and automated remediation are not implemented.
 
 ## Technology Stack
 
@@ -310,14 +312,13 @@ Refer to the [development workflow](docs/development.md) for additional configur
 
 The current foundation is intended to support further work on:
 
-- AI-assisted, tool-calling investigations with source-linked evidence.
 - Runbook and historical incident retrieval.
-- Investigation replay and evaluation against isolated scenario ground truth.
+- Investigation replay and evaluation of summary quality against isolated scenario ground truth.
 - Authentication and tenant boundaries before use beyond a local development environment.
 
 ### Scope Boundaries
 
-Spur does not currently perform root-cause diagnosis or automated remediation. It does not include an LLM, RAG pipeline, embeddings-based retrieval, authentication, or tenant isolation. Correlation scores describe evidence relevance, not the probability that one event caused another.
+Spur does not prove root cause or perform automated remediation. AI summaries are read-only and evidence-cited; they may still be incomplete or mistaken. Spur does not include RAG, embeddings-based retrieval, authentication, or tenant isolation. Correlation scores describe evidence relevance, not the probability that one event caused another.
 
 ## License
 

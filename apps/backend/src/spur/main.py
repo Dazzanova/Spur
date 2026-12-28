@@ -12,6 +12,7 @@ from spur.api.routes.faults import manager as pool_pressure_manager
 from spur.api.routes.faults import router as fault_router
 from spur.api.routes.health import router as health_router
 from spur.api.routes.incidents import router as incident_router
+from spur.api.routes.investigations import router as investigation_router
 from spur.core.config import get_settings
 from spur.core.exceptions import register_exception_handlers
 from spur.core.logging import configure_logging
@@ -42,6 +43,7 @@ app.add_middleware(
 )
 app.include_router(health_router)
 app.include_router(incident_router)
+app.include_router(investigation_router)
 app.include_router(correlation_router)
 if settings.fault_injection_enabled and settings.environment.lower() in {"development", "test"}:
     app.include_router(deployment_router)

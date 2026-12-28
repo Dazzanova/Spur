@@ -149,6 +149,32 @@ export interface TimelineEntry {
   evidence: Evidence;
 }
 
+export interface InvestigationFinding {
+  claim: string;
+  support_level: 'low' | 'moderate' | 'high';
+  evidence_ids: string[];
+}
+
+export interface InvestigationCitation {
+  id: string;
+  occurred_at: string;
+  event_type: string;
+  source: string;
+  service_name: string | null;
+  message: string | null;
+  summary: string;
+}
+
+export interface InvestigationSummary {
+  run_id: string;
+  model: string;
+  summary: string;
+  evidence_ids: string[];
+  findings: InvestigationFinding[];
+  unknowns: string[];
+  citations: InvestigationCitation[];
+}
+
 export interface DependencyEdge {
   source_service: string;
   target_service: string;
