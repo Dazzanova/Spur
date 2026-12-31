@@ -7,6 +7,7 @@ import type {
   DependencyList,
   Evidence,
   Incident,
+  InvestigationSummary,
   TimelineEntry,
 } from '../types/incidents';
 import { Overview } from './Overview';
@@ -20,6 +21,7 @@ vi.mock('../services/incidents', () => ({
   getDependencies: vi.fn(),
   getEvidence: vi.fn(),
   getTimeline: vi.fn(),
+  generateInvestigationSummary: vi.fn(),
   listIncidents: vi.fn(),
   startCorrelation: vi.fn(),
 }));
@@ -158,6 +160,27 @@ const dependencies: DependencyList = {
   warnings: [],
   cached: false,
 };
+const investigationSummary: InvestigationSummary = {
+  run_id: run.id,
+  model: 'gpt-4o-mini',
+  summary: 'Payment latency rose above its measured baseline.',
+  evidence_ids: [evidence.id],
+  findings: [{
+    claim: 'Payment latency exceeded its baseline.',
+    support_level: 'high',
+    evidence_ids: [evidence.id],
+  }],
+  unknowns: ['Was there a deployment before the latency increase?'],
+  citations: [{
+    id: evidence.id,
+    occurred_at: now,
+    event_type: evidence.event_type,
+    source: evidence.source,
+    service_name: evidence.service_name,
+    message: evidence.message,
+    summary: timelineEntry.summary,
+  }],
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -192,5 +215,11 @@ describe('Overview', () => {
     expect(screen.getByText('Inspect evidence references')).toBeInTheDocument();
     expect(screen.getAllByText('calculated').length).toBeGreaterThan(0);
     expect(incidentApi.startCorrelation).toHaveBeenCalledWith(incident.id);
+
+    vi.mocked(incidentApi.generateInvestigationSummary).mockResolvedValue(investigationSummary);
+    fireEvent.click(screen.getByRole('button', { name: 'Generate AI summary' }));
+    expect(await screen.findByText(investigationSummary.summary)).toBeInTheDocument();
+    expect(screen.getByText(investigationSummary.findings[0].claim)).toBeInTheDocument();
+    expect(incidentApi.generateInvestigationSummary).toHaveBeenCalledWith(incident.id, run.id);
   });
 });

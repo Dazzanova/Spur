@@ -6,6 +6,7 @@ import type {
   Evidence,
   Incident,
   IncidentList,
+  InvestigationSummary,
   TimelineEntry,
 } from '../types/incidents';
 
@@ -40,6 +41,17 @@ export function createIncident(payload: {
 
 export function startCorrelation(incidentId: string): Promise<CorrelationRun> {
   return request(`/api/v1/incidents/${incidentId}/correlate`, { method: 'POST' });
+}
+
+export function generateInvestigationSummary(
+  incidentId: string,
+  runId: string,
+): Promise<InvestigationSummary> {
+  return request(`/api/v1/incidents/${incidentId}/investigation-summary`, {
+    method: 'POST',
+    body: JSON.stringify({ run_id: runId }),
+    signal: AbortSignal.timeout(45_000),
+  });
 }
 
 export function getCorrelationRun(incidentId: string, runId: string): Promise<CorrelationRun> {

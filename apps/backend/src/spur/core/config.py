@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     prometheus_url: str = "http://localhost:9090"
     loki_url: str = "http://localhost:3100"
     tempo_url: str = "http://localhost:3200"
+    ai_investigation_enabled: bool = False
+    openai_api_key: SecretStr | None = None
+    openai_model: str = "gpt-4o-mini"
+    ai_investigation_timeout_seconds: float = Field(default=30.0, gt=0, le=60)
     telemetry_query_timeout_seconds: float = Field(default=5.0, gt=0, le=30)
     correlation_max_range_hours: int = Field(default=24, ge=1, le=168)
     correlation_baseline_minutes: int = Field(default=15, ge=1, le=1440)
